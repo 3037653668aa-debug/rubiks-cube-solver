@@ -2,18 +2,23 @@
 // "Build the best Rubik's Cube solver, 29 November 2026" (rubiks-cube-solver-01-run-20261129)
 //
 // Two-phase (Kociemba) solver, dependency-free, type-strippable TypeScript.
-// Runs under Node 22+ as:  node main.ts        (reads ./cube.txt, writes ./solution.txt)
-//   or:                    node main.ts <path>  (reads <path> as the cube file)
+// Runs under Node 22+ as:  node main.ts        (set mode: answers every instance
+//   in MAKEFUN_INPUT_DIR, default /input, writing MAKEFUN_OUTPUT_DIR, default
+//   /output, one <id>/solution.txt per instance; this is the grader contract)
+//   or:                    node main.ts <path>  (single-cube mode, local testing:
+//   reads <path> as the cube file, writes solution.txt next to it)
 //
-// I/O contract (assumption, from the bounty brief):
-//   - Input: cube.txt, a 54-letter facelet string in Kociemba order
+// I/O contract (competition.yaml / the kit's starter and baseline):
+//   - Set mode: input <id>/cube.txt, a 54-letter facelet string in Kociemba order
 //     (U1..U9 R1..R9 F1..F9 D1..D9 L1..L9 B1..B9), letters U/R/F/D/L/B.
-//   - Output: solution.txt with space-separated moves (U, U2, U', ...), half-turn metric.
-//     The solution is also printed to stdout.
-//   - One invocation answers one cube. The grader budgets 60 s wall across 10 cubes,
-//     so this program is built to answer one cube in a few seconds including table setup.
+//   - Output: <id>/solution.txt with space-separated moves (U, U2, U', ...),
+//     half-turn metric, UTF-8, at most 1,024 bytes; the program creates the
+//     output directories itself. One invocation answers the whole set of 10.
+//   - The grader budgets 60 s wall for the whole set in one run, and runs the
+//     program twice: both runs must write byte-identical outputs.
 //   - Fully deterministic: fixed move order, fixed node budgets, no randomness,
 //     no time-dependent cutoffs. Two runs on the same input write identical bytes.
+//     (The wall clock is never read in the set path.)
 //
 // Method: two-phase search (phase 1 -> G1 subgroup, phase 2 -> solved) with
 // increasing total depth, so the first solution found is the shortest two-phase
@@ -21,7 +26,7 @@
 // (move tables + BFS pruning tables). Optionally the search is repeated with the
 // phase-2 axis rotated (3 axes), which can find shorter two-phase solutions.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 // ---------------------------------------------------------------------------
 // Faces, moves
@@ -203,7 +208,7 @@ const CORNER_FACELET: number[][] = [
 const EDGE_FACELET: number[][] = [
   [5, 10], [7, 19], [3, 37], [1, 46],
   [32, 16], [28, 25], [30, 43], [34, 52],
-  [23, 12], [21, 41], [48, 39], [50, 14],
+  [23, 12], [21, 41], [50, 39], [48, 14],
 ];
 const CORNER_COLOR: string[][] = [
   ["U", "R", "F"], ["U", "F", "L"], ["U", "L", "B"], ["U", "B", "R"],
@@ -1153,28 +1158,51 @@ function solveCube(facelets: string, opts: SolveOptions): SolveResult {
 }
 
 // ---------------------------------------------------------------------------
-// CLI entry: node main.ts [cube.txt]  ->  writes solution.txt, prints solution
+// CLI entry.
+//   node main.ts            -> set mode (the grader contract): read every
+//                              <id>/cube.txt under MAKEFUN_INPUT_DIR (default
+//                              /input), solve each, write <id>/solution.txt
+//                              under MAKEFUN_OUTPUT_DIR (default /output).
+//   node main.ts <cube.txt> -> single-cube mode (local testing): read the file,
+//                              write solution.txt next to it, print the solution.
 // ---------------------------------------------------------------------------
 import { dirname, join } from "node:path";
 
-function main(): void {
-  const inputPath = process.argv[2] ?? "cube.txt";
-  const raw = readFileSync(inputPath, "utf8").trim();
+function solveOne(raw: string, label: string): { text: string; length: number; fallback: boolean } {
   if (raw.length !== 54 || /[^URFDLB]/.test(raw)) {
     console.error(
-      `invalid cube.txt: expected a 54-letter facelet string (U/R/F/D/L/B), got ${raw.length} chars`,
+      `invalid ${label}: expected a 54-letter facelet string (U/R/F/D/L/B), got ${raw.length} chars`,
     );
     process.exit(1);
   }
-  const t0 = Date.now();
   const result = solveCube(raw, DEFAULT_OPTIONS);
-  const ms = Date.now() - t0;
-  const outPath = join(dirname(inputPath), "solution.txt");
-  writeFileSync(outPath, result.text + "\n", "utf8");
-  console.log(result.text);
-  console.error(
-    `solved in ${result.length} moves (axis ${result.axis}, depth ${result.depth}, ${result.nodes} nodes, ${ms} ms)${result.fallback ? " [fallback]" : ""}`,
-  );
+  return { text: result.text, length: result.length, fallback: result.fallback };
+}
+
+function main(): void {
+  const single = process.argv[2];
+  if (single !== undefined) {
+    const raw = readFileSync(single, "utf8").trim();
+    const result = solveOne(raw, single);
+    const outPath = join(dirname(single), "solution.txt");
+    writeFileSync(outPath, result.text + "\n", "utf8");
+    console.log(result.text);
+    console.error(
+      `solved in ${result.length} moves${result.fallback ? " [fallback]" : ""}`,
+    );
+    return;
+  }
+  const inputDir = process.env.MAKEFUN_INPUT_DIR ?? "/input";
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+  const ids = readdirSync(inputDir).sort();
+  for (const id of ids) {
+    const raw = readFileSync(join(inputDir, id, "cube.txt"), "utf8").trim();
+    const result = solveOne(raw, `${id}/cube.txt`);
+    mkdirSync(join(outputDir, id), { recursive: true });
+    writeFileSync(join(outputDir, id, "solution.txt"), result.text + "\n", "utf8");
+    console.error(`${id}: ${result.length} moves${result.fallback ? " [fallback]" : ""}`);
+  }
+  console.error(`solved ${ids.length} cubes`);
 }
 
 const isMain =

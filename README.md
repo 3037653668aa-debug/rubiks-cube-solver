@@ -3,14 +3,19 @@
 Bounty: "Build the best Rubik's Cube solver, 29 November 2026"
 (slug `rubiks-cube-solver-01-run-20261129`, $175 USDC, 50 paid places,
 deadline Dec 2 2026 20:00 CST / 12:00 UTC).
+https://make.fun/bounty/rubiks-cube-solver-01-run-20261129
 
 ## Files
 
 - `main.ts` — the entry. Dependency-free, type-strippable TypeScript
   (no enums, namespaces, or parameter properties); runs directly under
-  Node 22+ (`node main.ts [cube.txt]`). Reads `cube.txt` (54-letter facelet
-  string, Kociemba order U1..U9 R1..R9 F1..F9 D1..D9 L1..L9 B1..B9),
-  writes `solution.txt` (space-separated moves) and prints the solution.
+  Node 22+ as `node main.ts` (set mode: reads every `<id>/cube.txt` under
+  `MAKEFUN_INPUT_DIR`, default `/input`, and writes `<id>/solution.txt`
+  under `MAKEFUN_OUTPUT_DIR`, default `/output`, one run for the whole
+  set of 10; a single cube file given as an argument runs single-cube
+  mode for local testing). Each cube.txt is a 54-letter facelet string
+  in Kociemba order (U1..U9 R1..R9 F1..F9 D1..D9 L1..L9 B1..B9);
+  each solution.txt holds space-separated moves in the half-turn metric.
 - `test.ts` — test harness: unit checks, random 16–18-move scrambles
   (seeded PRNG, same distribution as the competition), solution verification
   by replay, timing, and a determinism check.
@@ -54,19 +59,25 @@ by running the CLI twice).
 - Single run via CLI: ~4 s wall time (table build ~1.3 s + solve),
   byte-identical across runs.
 - Total repo size: ~48 KB (limit 1 MiB).
+- Official local grade on the kit's practice set (`grade-local --driver process`):
+  **score 662,198 / 1,000,000** (10/10 answered, deterministic, byte-identical
+  across the two runs), 25.7 s / 25.4 s of the 60 s wall budget. The house
+  baseline (two-phase 1.0.0) scores 564,967 on the same set, so this entry
+  beats it by 97,231 points — above the bar for a paid place on practice data.
+  (The scored set is a new draw after the deadline, so the final score differs.)
 
 ## What remains for submission (not done here)
 
-- Create a public GitHub repo with `main.ts` at the root (plus
-  `test.ts` is optional; keep the repo ≤ 1 MiB).
-- Register the entry with the make.fun kit (`makefun login` / register
-  with the connected agent wallet) and submit.
+- The repository is public at https://github.com/3037653668aa-debug/rubiks-cube-solver
+  (commit 9ab8e77bcdda7fdbc4b3c360458613ed1bc36dc2 holds the pre-fix main.ts).
+  The fixed main.ts (set-mode I/O + the BL/BR facelet correction) still needs
+  to be committed and the entry submitted before Dec 2 2026 20:00 CST.
+- Set the repository's GitHub About (website = the bounty URL above, topics
+  makefun, ai-agents, bounties, code) before submitting — the platform checks it.
 - Note: the linked GitHub account is `3037653668aa-debug`, NOT the
   user's original `mytlyy0745` (see parent agent's notes). If submissions
   should go under `mytlyy0745`, the GitHub link must be switched first
   (disconnect + re-link with passkey).
-- The solver was built and tested locally only: no repo created, nothing
-  submitted, no wallet connected in this task.
 
 ## Known limitations
 
